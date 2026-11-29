@@ -658,14 +658,8 @@ function closeProduct(){if(history.state&&history.state.fbView==="product")histo
 window.addEventListener("popstate",function(){document.getElementById("productLightbox").classList.remove("show");document.getElementById("cart").classList.remove("open");document.body.style.overflow="";});
 document.addEventListener("keydown",e=>{if(e.key==="Escape")closeProduct()});
 
-const DEFAULT_PRODUCTS=[
-{name:"قميص أنيق",cat:"رجالي",price:250,icon:"👔"},
-{name:"فستان أنيق",cat:"حريمي",price:450,icon:"👗"},
-{name:"طقم أطفال",cat:"أطفال",price:300,icon:"🧸"},
-{name:"إكسسوار مميز",cat:"إكسسوارات",price:120,icon:"💍"},
-{name:"مجموعة تجميل",cat:"تجميل",price:220,icon:"💄"}
-];;
-let products=JSON.parse(localStorage.getItem("fb_products")||"null")||DEFAULT_PRODUCTS;
+// The shared Supabase catalog is the source of truth; do not show demo products.
+let products=JSON.parse(localStorage.getItem("fb_products")||"null")||[];
 
 let selected="الكل";
 let magazinePage=1;
