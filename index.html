@@ -748,6 +748,32 @@ renderAdminProducts();
 }
 render();save();
 
+// Shared catalog: read active products published by the FASHION & BEAUTY app.
+const FB_SUPABASE_URL="https://zimetbhtbqeqadibrdpj.supabase.co";
+const FB_SUPABASE_PUBLIC_KEY="sb_publishable_0HQ07EZKDsNT_tocjGjzog_8xYwYBZ0";
+async function loadSharedProducts(){
+  try{
+    const response=await fetch(FB_SUPABASE_URL+"/rest/v1/products?select=*&is_active=eq.true&order=sort_order.asc",{headers:{apikey:FB_SUPABASE_PUBLIC_KEY,Authorization:"Bearer "+FB_SUPABASE_PUBLIC_KEY}});
+    if(!response.ok)throw new Error("Supabase catalog read failed: "+response.status);
+    const rows=await response.json();
+    products=rows.map(row=>{
+      let images=row.images||[];
+      if(typeof images==="string"){try{images=JSON.parse(images)}catch(e){images=[images]}}
+      if(!Array.isArray(images))images=[];
+      const category=row.category||row.cat||"";
+      return {...row,name:row.name||"",cat:category,price:Number(row.price)||0,code:row.code||row.product_code||"",images,image:images[0]||row.image||"",sizes:Array.isArray(row.sizes)?row.sizes:[],colors:Array.isArray(row.colors)?row.colors:[],icon:"🛍️"};
+    });
+    render();
+    renderMagazine();
+    renderAdminProducts();
+    console.info("FASHION & BEAUTY: shared catalog loaded",products.length);
+  }catch(error){
+    console.warn("FASHION & BEAUTY: shared catalog is not available yet.",error);
+  }
+}
+loadSharedProducts();
+
+
 
 /* Network-synchronised 12-hour local clock */
 let fbClockOffsetMs=0,fbClockBasePerf=0,fbClockSynced=false,fbClockZone=Intl.DateTimeFormat().resolvedOptions().timeZone||"Asia/Kuwait";
