@@ -623,14 +623,14 @@ const item={name,cat,price,code,icon:"🛍️",image,images,popular:document.get
 const previousProducts=products.slice();
 if(editIndex>=0)products[editIndex]=item;else{if(products.length>=240){alert("المجلة تستوعب 10 صفحات، بحد أقصى 24 منتجًا في كل صفحة (240 منتجًا). احذف منتجًا أولاً لإضافة غيره.");return;}products.unshift(item);}
 try{localStorage.setItem("fb_products",JSON.stringify(products))}catch(err){products=previousProducts;alert("مساحة المتصفح ممتلئة حتى بعد ضغط الصورة. احذف صورًا أو منتجات قديمة من هذا المتصفح ثم حاول مرة أخرى.");return}
-resetAdminForm();render();renderMagazine();renderAdminProducts();
+resetAdminForm();render();renderAdminProducts();
 alert("تم حفظ المنتج في هذا المتصفح.");
 }
 function deleteAdminProduct(i){
 if(!confirm("متأكد إنك عايز تحذف المنتج؟"))return;
 products.splice(i,1);
 localStorage.setItem("fb_products",JSON.stringify(products));
-render();renderMagazine();renderAdminProducts();
+render();renderAdminProducts();
 }
 
 function openCart(e){if(e)e.preventDefault();const box=document.getElementById("cart");if(!box.classList.contains("open"))history.pushState({fbView:"cart"},"","#cart");box.classList.add("open");document.body.style.overflow="hidden";save();}
@@ -764,7 +764,7 @@ async function loadSharedProducts(){
       return {...row,name:row.name||"",cat:category,price:Number(row.price)||0,code:row.code||row.product_code||"",images,image:images[0]||row.image||"",sizes:Array.isArray(row.sizes)?row.sizes:[],colors:Array.isArray(row.colors)?row.colors:[],icon:"🛍️"};
     });
     render();
-    renderMagazine();
+    
     renderAdminProducts();
     console.info("FASHION & BEAUTY: shared catalog loaded",products.length);
   }catch(error){
