@@ -750,6 +750,14 @@ async function loadSharedProducts(){
     const response=await fetch(FB_SUPABASE_URL+"/rest/v1/products?select=*&is_active=eq.true&order=sort_order.asc",{headers:{apikey:FB_SUPABASE_PUBLIC_KEY,Authorization:"Bearer "+FB_SUPABASE_PUBLIC_KEY}});
     if(!response.ok)throw new Error("Supabase catalog read failed: "+response.status);
     const rows=await response.json();
+    if(!Array.isArray(rows))throw new Error("Supabase catalog response is not an array");
+    // Recovery safety: an empty cloud catalog must not hide this browser's saved catalog.
+    if(rows.length===0 && Array.isArray(products) && products.length>0){
+      console.warn("FASHION & BEAUTY: Supabase is empty; keeping locally saved products for recovery.");
+      render();
+      renderAdminProducts();
+      return;
+    }
     products=rows.map(row=>{
       let images=row.images||[];
       if(typeof images==="string"){try{images=JSON.parse(images)}catch(e){images=[images]}}
