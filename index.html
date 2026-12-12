@@ -499,7 +499,7 @@ footer strong{color:var(--gold2);font-size:19px}
 <section class="admin-panel" id="adminPanel">
 <button type="button" class="admin-logout" onclick="adminLogout()">تسجيل الخروج ↩</button><h2>لوحة إدارة المنتجات</h2>
 <p style="color:#aaa;font-size:12px">إضافة المنتجات وتعديل بياناتها وصورها وترتيبها.</p>
-<div class="admin-note">نسخة أولية: التغييرات تُحفظ في هذا المتصفح فقط ولا تظهر تلقائيًا للزوار من أجهزة أخرى. يلزم ربط قاعدة بيانات مشتركة وتأمين دخول المدير قبل اعتماد النشر العام.</div>
+<div class="admin-note">المنتجات تُحفظ في قاعدة بيانات Supabase المشتركة وتظهر في التطبيق والموقع. الإضافة والتعديل والحذف تتطلب تسجيل الدخول بحساب الإدارة.</div>
 <form id="adminForm" onsubmit="saveAdminProduct(event)">
 <input type="hidden" id="adminEditIndex" value="-1">
 <label for="adminName">اسم المنتج</label><input id="adminName" required maxlength="90" placeholder="اسم المنتج">
