@@ -490,8 +490,10 @@ footer strong{color:var(--gold2);font-size:19px}
 <button class="admin-entry" type="button" onclick="toggleAdmin()">⚙️ إدارة المنتجات</button>
 <div class="admin-login-overlay" id="adminLoginOverlay" onclick="if(event.target===this)closeAdminLogin()">
  <form class="admin-login-box" onsubmit="submitAdminLogin(event)">
-  <h3>دخول المدير</h3><label for="adminPasswordInput">الرقم السري</label>
-  <input id="adminPasswordInput" type="password" autocomplete="current-password" placeholder="أدخل الرقم السري" required>
+  <h3>دخول المدير</h3><label for="adminEmailInput">البريد الإلكتروني</label>
+  <input id="adminEmailInput" type="email" autocomplete="username" placeholder="بريد حساب الإدارة" required>
+  <label for="adminPasswordInput">كلمة المرور</label>
+  <input id="adminPasswordInput" type="password" autocomplete="current-password" placeholder="كلمة مرور Supabase" required>
   <p id="adminLoginError" class="admin-login-error"></p>
   <div class="admin-actions"><button type="submit">دخول</button><button type="button" onclick="closeAdminLogin()" style="background:#444;color:#fff">إلغاء</button></div>
  </form>
@@ -499,7 +501,7 @@ footer strong{color:var(--gold2);font-size:19px}
 <section class="admin-panel" id="adminPanel">
 <button type="button" class="admin-logout" onclick="adminLogout()">تسجيل الخروج ↩</button><h2>لوحة إدارة المنتجات</h2>
 <p style="color:#aaa;font-size:12px">إضافة المنتجات وتعديل بياناتها وصورها وترتيبها.</p>
-<div class="admin-note">نسخة أولية: التغييرات تُحفظ في هذا المتصفح فقط ولا تظهر تلقائيًا للزوار من أجهزة أخرى. يلزم ربط قاعدة بيانات مشتركة وتأمين دخول المدير قبل اعتماد النشر العام.</div>
+<div class="admin-note">المنتجات تُحفظ في قاعدة البيانات المشتركة وتظهر في التطبيق والموقع للزوار من أجهزة أخرى. يلزم ربط قاعدة بيانات مشتركة وتأمين دخول المدير قبل اعتماد النشر العام.</div>
 <form id="adminForm" onsubmit="saveAdminProduct(event)">
 <input type="hidden" id="adminEditIndex" value="-1">
 <label for="adminName">اسم المنتج</label><input id="adminName" required maxlength="90" placeholder="اسم المنتج">
@@ -538,21 +540,25 @@ function closeAdminLogin(){
 document.getElementById("adminPasswordInput").blur();
 document.getElementById("adminLoginOverlay").classList.remove("show");
 }
-function submitAdminLogin(e){
+async function submitAdminLogin(e){
 e.preventDefault();
-const input=document.getElementById("adminPasswordInput");
-if(input.value!==ADMIN_PASSWORD){
-document.getElementById("adminLoginError").textContent="الرقم السري غير صحيح.";
-input.value="";
-input.focus();
-return;
-}
-input.blur();
-sessionStorage.setItem("fb_admin_logged_in","1");
-document.getElementById("adminLoginOverlay").classList.remove("show");
-document.getElementById("adminPanel").classList.add("open");
-renderAdminProducts();
-document.getElementById("adminPanel").scrollIntoView({behavior:"smooth",block:"start"});
+const email=document.getElementById("adminEmailInput").value.trim();
+const password=document.getElementById("adminPasswordInput").value;
+const error=document.getElementById("adminLoginError");
+error.textContent="جارٍ التحقق من حساب الإدارة...";
+try{
+ const response=await fetch(FB_SUPABASE_URL+"/auth/v1/token?grant_type=password",{method:"POST",headers:{"Content-Type":"application/json",apikey:FB_SUPABASE_PUBLIC_KEY},body:JSON.stringify({email,password})});
+ const data=await response.json();
+ if(!response.ok||!data.access_token)throw new Error(data.msg||data.message||"بيانات الدخول غير صحيحة");
+ sessionStorage.setItem("fb_supabase_access_token",data.access_token);
+ sessionStorage.setItem("fb_supabase_refresh_token",data.refresh_token||"");
+ sessionStorage.setItem("fb_admin_logged_in","1");
+ document.getElementById("adminPasswordInput").value="";
+ document.getElementById("adminLoginOverlay").classList.remove("show");
+ document.getElementById("adminPanel").classList.add("open");
+ await loadSharedProducts();renderAdminProducts();
+ document.getElementById("adminPanel").scrollIntoView({behavior:"smooth",block:"start"});
+}catch(err){error.textContent="تعذر الدخول: "+(err.message||"تحقق من البريد وكلمة المرور وصلاحية المدير")}
 }
 function adminLogout(){
 sessionStorage.removeItem("fb_admin_logged_in");
@@ -595,6 +601,18 @@ async function compressProductImage(file){
   if(bitmap.close)bitmap.close();
   return canvas.toDataURL("image/jpeg",0.68);
 }
+async async function uploadProductImage(dataUrl,token){
+if(!dataUrl||!dataUrl.startsWith("data:image/"))return dataUrl;
+const parts=dataUrl.match(/^data:(image\/[a-zA-Z0-9.+-]+);base64,(.+)$/);
+if(!parts)throw new Error("صيغة صورة غير مدعومة");
+const mime=parts[1],binary=atob(parts[2]),bytes=new Uint8Array(binary.length);
+for(let i=0;i<binary.length;i++)bytes[i]=binary.charCodeAt(i);
+const ext=mime.split("/")[1].replace("jpeg","jpg");
+const path="products/"+crypto.randomUUID()+"."+ext;
+const response=await fetch(FB_SUPABASE_URL+"/storage/v1/object/product-images/"+path,{method:"POST",headers:{apikey:FB_SUPABASE_PUBLIC_KEY,Authorization:"Bearer "+token,"Content-Type":mime,"x-upsert":"false"},body:bytes});
+if(!response.ok)throw new Error("فشل رفع الصورة إلى التخزين: "+(await response.text()).slice(0,180));
+return FB_SUPABASE_URL+"/storage/v1/object/public/product-images/"+path;
+}
 async function saveAdminProduct(e){
 e.preventDefault();
 const name=document.getElementById("adminName").value.trim();
@@ -605,32 +623,37 @@ const sizes=[...document.querySelectorAll('input[name="adminSizeChoice"]:checked
 const colors=[...document.querySelectorAll('input[name="adminColorChoice"]:checked')].map(x=>x.value);
 const files=[...document.getElementById("adminImage").files];
 const editIndex=Number(document.getElementById("adminEditIndex").value);
-let oldProduct=editIndex>=0?products[editIndex]:null;
+const oldProduct=editIndex>=0?products[editIndex]:null;
 let images=oldProduct?(oldProduct.images&&oldProduct.images.length?oldProduct.images:[oldProduct.image||""]).filter(Boolean):[];
+if(!name||!Number.isFinite(price)||price<=0){alert("اكتب اسم المنتج وسعرًا صحيحًا أكبر من صفر.");return;}
 if(files.length>6){alert("يمكن إضافة 6 صور كحد أقصى للمنتج.");return;}
-for(const file of files){if(!file.type.startsWith("image/")){alert("اختار صور صحيحة للمنتج");return}if(file.size>12000000){alert("حجم الصورة كبير جدًا (أكثر من 12 ميجابايت). اختار صورة أصغر.");return}}
-if(files.length){
-  try{
-    const added=await Promise.all(files.map(compressProductImage));
-    images=[...images,...added].slice(0,6);
-  }catch(err){alert("تعذر تجهيز الصورة. جرّب صورة بصيغة JPG أو PNG.");return}
-}
-let image=images[0]||"";
-if(!image){alert("لا يمكن حفظ منتج من غير صورة خاصة به.");return}
+for(const file of files){if(!file.type.startsWith("image/")){alert("اختار صورًا صحيحة للمنتج");return}if(file.size>12000000){alert("حجم الصورة أكبر من 12 ميجابايت.");return}}
+if(files.length){try{const added=await Promise.all(files.map(compressProductImage));images=[...images,...added].slice(0,6);}catch(err){alert("تعذر تجهيز الصورة. جرّب JPG أو PNG.");return;}}
+if(!images.length){alert("لا يمكن حفظ منتج من غير صورة خاصة به.");return;}
 const isFashion=["رجالي","حريمي","أطفال"].includes(cat);
 if(isFashion&&(!sizes.length||!colors.length)){alert("أدخل المقاسات والألوان المتاحة لمنتج الملابس.");return;}
-const item={name,cat,price,code,icon:"🛍️",image,images,popular:document.getElementById("adminPopular").checked,sizes:isFashion?sizes:[],colors:isFashion?colors:[]};
-const previousProducts=products.slice();
-if(editIndex>=0)products[editIndex]=item;else{if(products.length>=240){alert("المجلة تستوعب 10 صفحات، بحد أقصى 24 منتجًا في كل صفحة (240 منتجًا). احذف منتجًا أولاً لإضافة غيره.");return;}products.unshift(item);}
-try{localStorage.setItem("fb_products",JSON.stringify(products))}catch(err){products=previousProducts;alert("مساحة المتصفح ممتلئة حتى بعد ضغط الصورة. احذف صورًا أو منتجات قديمة من هذا المتصفح ثم حاول مرة أخرى.");return}
-resetAdminForm();render();renderAdminProducts();
-alert("تم حفظ المنتج في هذا المتصفح.");
+if(editIndex<0&&products.length>=240){alert("المتجر وصل للحد الأقصى 240 منتجًا.");return;}
+const token=sessionStorage.getItem("fb_supabase_access_token");
+if(!token){alert("سجّل الدخول بحساب الإدارة أولاً.");return;}
+try{
+ const uploadedImages=await Promise.all(images.map(src=>uploadProductImage(src,token)));
+ const row={name,description:oldProduct?.description||"",category:cat,product_code:code||null,price,images:uploadedImages,sizes:isFashion?sizes:[],colors:isFashion?colors:[],is_active:true,sort_order:oldProduct?.sort_order||0};
+ const url=FB_SUPABASE_URL+"/rest/v1/products"+(editIndex>=0?"?id=eq."+encodeURIComponent(oldProduct.id):"");
+ const response=await fetch(url,{method:editIndex>=0?"PATCH":"POST",headers:{apikey:FB_SUPABASE_PUBLIC_KEY,Authorization:"Bearer "+token,"Content-Type":"application/json",Prefer:"return=representation"},body:JSON.stringify(row)});
+ if(!response.ok)throw new Error((await response.text()).slice(0,300));
+ await loadSharedProducts();resetAdminForm();render();renderAdminProducts();alert("تم نشر المنتج في قاعدة البيانات المشتركة.");
+}catch(err){alert("تعذر حفظ المنتج: "+(err.message||"تحقق من صلاحيات المدير والتخزين."));}
 }
-function deleteAdminProduct(i){
-if(!confirm("متأكد إنك عايز تحذف المنتج؟"))return;
-products.splice(i,1);
-localStorage.setItem("fb_products",JSON.stringify(products));
-render();renderAdminProducts();
+async function deleteAdminProduct(i){
+if(!confirm("متأكد إنك عايز إخفاء المنتج من المتجر؟"))return;
+const p=products[i];if(!p||!p.id){alert("المنتج غير مرتبط بقاعدة البيانات.");return;}
+const token=sessionStorage.getItem("fb_supabase_access_token");
+if(!token){alert("سجّل الدخول بحساب الإدارة أولاً.");return;}
+try{
+ const response=await fetch(FB_SUPABASE_URL+"/rest/v1/products?id=eq."+encodeURIComponent(p.id),{method:"PATCH",headers:{apikey:FB_SUPABASE_PUBLIC_KEY,Authorization:"Bearer "+token,"Content-Type":"application/json",Prefer:"return=minimal"},body:JSON.stringify({is_active:false})});
+ if(!response.ok)throw new Error((await response.text()).slice(0,250));
+ await loadSharedProducts();render();renderAdminProducts();
+}catch(err){alert("تعذر حذف المنتج: "+(err.message||"تحقق من صلاحيات المدير."));}
 }
 
 function openCart(e){if(e)e.preventDefault();const box=document.getElementById("cart");if(!box.classList.contains("open"))history.pushState({fbView:"cart"},"","#cart");box.classList.add("open");document.body.style.overflow="hidden";save();}
@@ -766,6 +789,7 @@ async function loadSharedProducts(){
   }
 }
 loadSharedProducts();
+setInterval(loadSharedProducts,30000);
 
 
 
